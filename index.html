@@ -48,7 +48,7 @@ async function pull(){if(!ghToken)return;try{const f=await gh('/contents/data.js
 async function push(){if(!ghToken)return;try{const f=await gh('/contents/data.json');remoteSha=f.sha;
 await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'影记同步 '+new Date().toLocaleString(),content:b64(JSON.stringify({app:'影记',version:1,exportedAt:new Date().toISOString(),items})),sha:remoteSha})});toast('已同步到云端')}catch(e){toast('同步保存失败，改动先存在本机')}}
 function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#f5b942;color:#111;padding:10px 18px;border-radius:999px;font-weight:700;z-index:99';document.body.appendChild(el)}el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2600)}
-const _save=save;save=()=>{_save();clearTimeout(saveTimer);saveTimer=setTimeout(push,1200)};
+const _save=save;save=()=>{_save();window._lastEdit=Date.now();clearTimeout(saveTimer);saveTimer=setTimeout(push,1200)};
 document.getElementById('syncBtn').onclick=()=>{const t=prompt('粘贴 GitHub 令牌（只存在这台设备浏览器里，不会上传到别处）。留空则关闭同步。',ghToken);if(t===null)return;ghToken=t.trim();localStorage.setItem('film-journal-token',ghToken);if(ghToken)pull();else toast('已关闭同步');const k=prompt('TMDB 钥匙（自动搜索添加用，可留空跳过）',tmdbKey);if(k!==null){tmdbKey=k.trim();localStorage.setItem('film-journal-tmdb',tmdbKey);if(tmdbKey)toast('自动搜索已开启')}};
 
 window.manualAdd=()=>{
@@ -116,6 +116,18 @@ window.tmdbAdd=i=>{const x=window._tmdb[i];const year=(x.release_date||x.first_a
  save();render();$('dlg').close();toast('已添加：'+(x.title||x.name));};
 
 pull();
+// 自动刷新：切回页面或每分钟悄悄检查云端，有新数据才更新（编辑中/弹窗打开时不打扰）
+async function autoPull(){if(!ghToken||document.hidden)return;
+ if(document.getElementById('dlg').open)return;
+ if(window._lastEdit&&Date.now()-window._lastEdit<15000)return;
+ try{const f=await gh('/contents/data.json');
+ if(f.sha===remoteSha)return;
+ const data=JSON.parse(unb64(f.content));
+ if(data.items&&data.items.length){remoteSha=f.sha;items=data.items;
+ localStorage.setItem('film-journal-items',JSON.stringify(items));render();toast('已同步最新数据')}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPull()});
+window.addEventListener('focus',autoPull);
+setInterval(autoPull,60000);
 
 render();
 </script></body></html>
