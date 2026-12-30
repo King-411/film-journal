@@ -26,6 +26,13 @@ header{position:static;padding:10px 12px}
 .filters{flex-direction:column;align-items:stretch}.frow{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.frow::-webkit-scrollbar{display:none}
 .frow button{flex:none}.frow select{flex:1;min-width:0}.frow .count{flex:none}
 @media(max-width:640px){.stats{grid-template-columns:.7fr .7fr .7fr 1.9fr}.stat b{font-size:16px}.stat div{font-size:10px}}
+html,body{overflow-x:hidden}.stats{width:100%;box-sizing:border-box}
+@media(max-width:640px){
+.row{gap:6px}.brand{gap:6px}.logo-mark{width:30px;height:30px;font-size:15px}
+.logo-text{font-size:15px}.ghost{padding:6px 9px;font-size:12px}
+.frow select{flex:1 1 0;width:0;padding:8px 6px;font-size:13px}
+.filters button{padding:7px 10px;font-size:13px}
+}
 </style></head>
 <body><header><div class="row"><div class="brand" id="brandHome" title="回主页"><div class="logo-mark">影</div><div><div class="logo-text">影记</div><div class="logo-sub">FILM JOURNAL</div></div></div><div class="searchbar"><span class="mag">⌕</span><input id="q" placeholder="输入片名或人名，自动抓取海报与简介，如：星际穿越 / 诺兰 / 周星驰"><button id="clearQ" title="清除搜索，回主页" style="display:none">✕</button><button id="searchBtn">搜索</button></div><button class="ghost" id="randomBtn">🎲 随机一部</button><button class="ghost" id="statsBtn">📊 统计</button><span class="setwrap"><button class="ghost" id="settingsBtn">⚙ 设置</button><span class="setmenu" id="setMenu" style="display:none"><button id="syncBtn">同步设置</button><button id="exportBtn">导出备份</button><button id="manualBtn">手动添加</button></span></span></div></header>
 <section id="searchRes" style="display:none"></section>
