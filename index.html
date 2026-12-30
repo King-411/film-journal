@@ -37,7 +37,7 @@ async function push(){if(!ghToken)return;try{const f=await gh('/contents/data.js
 await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'影记同步 '+new Date().toLocaleString(),content:b64(JSON.stringify({app:'影记',version:1,exportedAt:new Date().toISOString(),items})),sha:remoteSha})});toast('已同步到云端')}catch(e){toast('同步保存失败，改动先存在本机')}}
 function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#f5b942;color:#111;padding:10px 18px;border-radius:999px;font-weight:700;z-index:99';document.body.appendChild(el)}el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2600)}
 const _save=save;save=()=>{_save();clearTimeout(saveTimer);saveTimer=setTimeout(push,1200)};
-document.getElementById('syncBtn').onclick=()=>{const t=prompt('粘贴 GitHub 令牌（只存在这台设备浏览器里，不会上传到别处）。留空则关闭同步。',ghToken);if(t===null)return;ghToken=t.trim();localStorage.setItem('film-journal-token',ghToken);if(ghToken)pull();else toast('已关闭同步')};
+document.getElementById('syncBtn').onclick=()=>{const t=prompt('粘贴 GitHub 令牌（只存在这台设备浏览器里，不会上传到别处）。留空则关闭同步。',ghToken);if(t===null)return;ghToken=t.trim();localStorage.setItem('film-journal-token',ghToken);if(ghToken)pull();else toast('已关闭同步');const k=prompt('TMDB 钥匙（自动搜索添加用，可留空跳过）',tmdbKey);if(k!==null){tmdbKey=k.trim();localStorage.setItem('film-journal-tmdb',tmdbKey);if(tmdbKey)toast('自动搜索已开启')}};
 
 document.getElementById('addBtn').onclick=()=>{
  $('detail').innerHTML=`<div></div><div><h2 style="margin-top:0">添加影视</h2>
@@ -51,6 +51,33 @@ document.getElementById('addBtn').onclick=()=>{
 window.addItem=()=>{const t=$('aTitle').value.trim();if(!t){alert('先填片名');return}
  items.unshift({id:'m'+Date.now(),title:t,original_title:'',year:$('aYear').value.trim(),type:$('aType').value,poster:$('aPoster').value.trim(),rating:'',intro:'',genres:'[]',countries:'[]',directors:'[]',actors:'[]',pubdate:'[]',release:$('aYear').value.trim(),duration:'',episodes:'0',url:'',status:$('aStatus').value,myRating:'0',note:$('aNote').value,watchedAt:'',addedAt:String(Date.now()),touchedAt:String(Date.now())});
  save();render();$('dlg').close();toast('已添加');};
+
+
+// 自动搜索添加（TMDB）
+let tmdbKey=localStorage.getItem('film-journal-tmdb')||'';
+const _addClick=document.getElementById('addBtn').onclick;
+document.getElementById('addBtn').onclick=async()=>{
+ if(!tmdbKey){_addClick();return}
+ $('detail').innerHTML=`<div></div><div><h2 style="margin-top:0">搜索添加</h2>
+ <p style="display:flex;gap:8px"><input id="sQ" placeholder="输入片名，如 星际穿越" style="flex:1"><button onclick="tmdbSearch()">搜索</button></p>
+ <div id="sRes"></div>
+ <p><button onclick="manualAdd()">手动添加</button> <button onclick="document.getElementById('dlg').close()">关闭</button></p></div>`;
+ $('dlg').showModal();$('sQ').focus();
+ $('sQ').onkeydown=e=>{if(e.key=='Enter')tmdbSearch()};};
+window.manualAdd=()=>_addClick();
+window.tmdbSearch=async()=>{const q=$('sQ').value.trim();if(!q)return;$('sRes').innerHTML='<p>搜索中…</p>';
+ try{const r=await fetch('https://api.themoviedb.org/3/search/multi?api_key='+tmdbKey+'&language=zh-CN&query='+encodeURIComponent(q));
+ const d=await r.json();const list=(d.results||[]).filter(x=>x.media_type=='movie'||x.media_type=='tv').slice(0,8);
+ window._tmdb=list;
+ $('sRes').innerHTML=list.map((x,i)=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #283146">
+ ${x.poster_path?`<img src="https://image.tmdb.org/t/p/w92${x.poster_path}" style="width:46px;border-radius:6px">`:'<div style="width:46px"></div>'}
+ <div style="flex:1"><b>${x.title||x.name}</b> <span style="color:#9aa6ba">${(x.release_date||x.first_air_date||'').slice(0,4)} · ${x.media_type=='tv'?'剧集':'电影'} · ⭐${x.vote_average?x.vote_average.toFixed(1):'—'}</span>
+ <div style="color:#9aa6ba;font-size:13px">${(x.overview||'').slice(0,60)}</div></div>
+ <button onclick="tmdbAdd(${i})">添加</button></div>`).join('')||'<p>没搜到，换个名字试试</p>';
+ }catch(e){$('sRes').innerHTML='<p>搜索失败，检查 TMDB 钥匙或网络</p>'}};
+window.tmdbAdd=i=>{const x=window._tmdb[i];const year=(x.release_date||x.first_air_date||'').slice(0,4);
+ items.unshift({id:'t'+x.id,title:x.title||x.name,original_title:x.original_title||x.original_name||'',year,type:x.media_type,poster:x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'',rating:x.vote_average?x.vote_average.toFixed(1):'',intro:x.overview||'',genres:'[]',countries:'[]',directors:'[]',actors:'[]',pubdate:'[]',release:x.release_date||x.first_air_date||year,duration:'',episodes:'0',url:'',status:'want',myRating:'0',note:'',watchedAt:'',addedAt:String(Date.now()),touchedAt:String(Date.now())});
+ save();render();$('dlg').close();toast('已添加：'+(x.title||x.name));};
 
 pull();
 
