@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>影记</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#07090d;color:#eef1f6;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}header{position:sticky;top:0;background:rgba(7,9,13,.92);backdrop-filter:blur(10px);padding:14px 16px;z-index:5;border-bottom:1px solid #1c2230}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.logo{font-size:24px;font-weight:800}.logo span{color:#f5b942}input,select,button,textarea{background:#121722;color:#eef1f6;border:1px solid #283146;border-radius:12px;padding:10px 12px;font-size:15px}input{flex:1;min-width:180px}button{cursor:pointer}button.on{background:#f5b942;color:#111;border-color:#f5b942}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 16px 4px}.stat{background:#10151f;border:1px solid #1e2636;border-radius:16px;padding:14px}.stat b{font-size:26px;color:#f5b942}.stat div{color:#9aa6ba;font-size:13px;margin-top:4px}.filters{padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:6px 16px 30px}.card{background:#10151f;border:1px solid #1e2636;border-radius:16px;overflow:hidden;cursor:pointer}.poster{position:relative;aspect-ratio:2/3;background:#1a2130}.poster img{width:100%;height:100%;object-fit:cover;display:block}.badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.72);padding:3px 7px;border-radius:8px;color:#ffd166;font-weight:700}.st{position:absolute;top:8px;right:8px;background:rgba(46,160,90,.85);padding:3px 8px;border-radius:8px;font-size:12px}.meta{padding:10px}.meta h3{margin:0 0 6px;font-size:15px;line-height:1.35}.meta p{margin:0;color:#9aa6ba;font-size:12px;line-height:1.5}dialog{border:none;border-radius:18px;background:#121722;color:#eef1f6;width:min(680px,94vw);max-height:90vh;overflow:auto;padding:0}dialog::backdrop{background:rgba(0,0,0,.7)}.detail{display:grid;grid-template-columns:180px 1fr;gap:16px;padding:18px}.detail img{width:100%;border-radius:12px}.detail p{color:#c3cbdb;line-height:1.7}.detail textarea{width:100%;min-height:70px}@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}.detail{grid-template-columns:120px 1fr}}</style></head>
-<body><header><div class="row"><div class="logo">影<span>记</span></div><input id="q" placeholder="搜片名 / 导演 / 演员"><button id="exportBtn">导出备份</button></div></header>
+<body><header><div class="row"><div class="logo">影<span>记</span></div><input id="q" placeholder="搜片名 / 导演 / 演员"><button id="syncBtn">同步设置</button><button id="exportBtn">导出备份</button></div></header>
 <section class="stats" id="stats"></section>
 <div class="filters" id="filters"></div>
 <main class="grid" id="grid"></main>
@@ -11,7 +11,7 @@ let items=JSON.parse(localStorage.getItem('film-journal-items')||'null')||SEED;
 let fType='all',fStatus='all';
 const $=id=>document.getElementById(id);
 const parse=v=>{try{return JSON.parse(String(v).replace(/'/g,'"'))}catch(e){return v?[v]:[]}};
-const save=()=>localStorage.setItem('film-journal-items',JSON.stringify(items));
+let save=()=>localStorage.setItem('film-journal-items',JSON.stringify(items));
 function stats(){const rated=items.filter(x=>+x.myRating>0);$('stats').innerHTML=[[items.length,'档案总数'],[items.filter(x=>x.type=='movie').length,'电影'],[items.filter(x=>x.type=='tv').length,'剧集'],[rated.length?(rated.reduce((a,x)=>a+ +x.myRating,0)/rated.length).toFixed(1):'—','我的平均评分']].map(x=>`<div class="stat"><b>${x[0]}</b><div>${x[1]}</div></div>`).join('')}
 function filters(){const btn=(v,t,cur,fn)=>`<button class="${cur==v?'on':''}" onclick="${fn}('${v}')">${t}</button>`;
 $('filters').innerHTML=btn('all','全部',fType,'setType')+btn('movie','电影',fType,'setType')+btn('tv','剧集',fType,'setType')+'<span style="width:12px"></span>'+btn('all','所有状态',fStatus,'setStatus')+btn('watched','看过',fStatus,'setStatus')+btn('watching','在看',fStatus,'setStatus')+btn('want','想看',fStatus,'setStatus')}
@@ -24,5 +24,20 @@ window.openItem=id=>{const x=items.find(i=>i.id==id);$('detail').innerHTML=`<img
 window.saveItem=id=>{const x=items.find(i=>i.id==id);x.status=$('dStatus').value;x.myRating=$('dRating').value;x.note=$('dNote').value;save();render();$('dlg').close()};
 $('q').oninput=render;
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'影记',version:1,exportedAt:new Date().toISOString(),items},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='影记备份.json';a.click()};
+
+const REPO='King-411/film-journal';
+let ghToken=localStorage.getItem('film-journal-token')||'';
+let remoteSha=null,saveTimer=null;
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+const unb64=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+async function gh(path,opts={}){const r=await fetch('https://api.github.com/repos/'+REPO+path,{...opts,headers:{Authorization:'Bearer '+ghToken,Accept:'application/vnd.github+json',...(opts.headers||{})}});if(!r.ok)throw new Error(r.status);return r.json()}
+async function pull(){if(!ghToken)return;try{const f=await gh('/contents/data.json');remoteSha=f.sha;const data=JSON.parse(unb64(f.content));if(data.items&&data.items.length){items=data.items;localStorage.setItem('film-journal-items',JSON.stringify(items));render();toast('已同步最新数据')}}catch(e){toast('同步拉取失败，检查令牌')}}
+async function push(){if(!ghToken)return;try{const f=await gh('/contents/data.json');remoteSha=f.sha;
+await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'影记同步 '+new Date().toLocaleString(),content:b64(JSON.stringify({app:'影记',version:1,exportedAt:new Date().toISOString(),items})),sha:remoteSha})});toast('已同步到云端')}catch(e){toast('同步保存失败，改动先存在本机')}}
+function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#f5b942;color:#111;padding:10px 18px;border-radius:999px;font-weight:700;z-index:99';document.body.appendChild(el)}el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2600)}
+const _save=save;save=()=>{_save();clearTimeout(saveTimer);saveTimer=setTimeout(push,1200)};
+document.getElementById('syncBtn').onclick=()=>{const t=prompt('粘贴 GitHub 令牌（只存在这台设备浏览器里，不会上传到别处）。留空则关闭同步。',ghToken);if(t===null)return;ghToken=t.trim();localStorage.setItem('film-journal-token',ghToken);if(ghToken)pull();else toast('已关闭同步')};
+pull();
+
 render();
 </script></body></html>
