@@ -30,7 +30,7 @@ const SEED=[{"id": "36899714", "title": "罗摩衍那：传奇崛起", "original
 let items=JSON.parse(localStorage.getItem('film-journal-items')||'null')||SEED;
 let fType='all',fStatus='all',fSort='relDesc',shownCount=0,fYear='all',fGenre='all';
 const $=id=>document.getElementById(id);
-const parse=v=>{try{return JSON.parse(String(v).replace(/'/g,'"'))}catch(e){return v?[v]:[]}};
+const parse=v=>{if(Array.isArray(v))return v;try{const r=JSON.parse(String(v).replace(/'/g,'"'));return Array.isArray(r)?r:[r]}catch(e){return v?String(v).split(/[,，]/).map(x=>x.trim()).filter(Boolean):[]}};
 let save=()=>localStorage.setItem('film-journal-items',JSON.stringify(items));
 const posterCache={};
 function loadPoster(img){const id=img.dataset.pid,fb=img.dataset.fb||'';
